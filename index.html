@@ -1,0 +1,2238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Turing Machine Builder</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        * { box-sizing: border-box; }
+        
+        .tape-cell {
+            transition: all 0.3s ease;
+        }
+        .tape-cell.head {
+            transform: scale(1.2);
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.8);
+            z-index: 10;
+        }
+        .state-node {
+            transition: filter 0.2s ease, transform 0.2s ease;
+            cursor: grab;
+            user-select: none;
+        }
+        .state-node:hover {
+            /* transform: scale(1.08); */
+        }
+        .state-node:active {
+            cursor: grabbing;
+        }
+        .state-node.active {
+            filter: drop-shadow(0 0 20px rgba(250, 204, 21, 1));
+            animation: pulse 0.8s infinite;
+        }
+        .state-node.selected {
+            filter: drop-shadow(0 0 15px rgba(168, 85, 247, 0.9));
+        }
+        .state-node.target-highlight {
+            filter: drop-shadow(0 0 20px rgba(34, 197, 94, 0.9));
+            animation: target-pulse 0.5s infinite;
+        }
+        .state-node.transition-source {
+            filter: drop-shadow(0 0 20px rgba(168, 85, 247, 1));
+        }
+        @keyframes target-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        /* .running .head {
+            animation: blink 0.5s infinite;
+        } */
+        .tape-container::-webkit-scrollbar {
+            height: 8px;
+        }
+        .tape-container::-webkit-scrollbar-thumb {
+            background: #4B5563;
+            border-radius: 4px;
+        }
+        .arrow-path {
+            fill: none;
+            stroke: #6b7280;
+            stroke-width: 2;
+            cursor: pointer;
+            transition: stroke 0.2s, stroke-width 0.2s;
+        }
+        .arrow-path:hover {
+            stroke: #a855f7;
+            stroke-width: 3;
+        }
+        .arrow-path.active {
+            stroke: #22c55e;
+            stroke-width: 4;
+            filter: drop-shadow(0 0 8px rgba(34, 197, 94, 0.8));
+        }
+        .diagram-container {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+            position: relative;
+            overflow: hidden;
+        }
+        .diagram-grid {
+            background-image: 
+                radial-gradient(circle, rgba(71, 85, 105, 0.3) 1px, transparent 1px);
+            background-size: 25px 25px;
+        }
+        .toolbar-btn {
+            transition: all 0.2s;
+        }
+        .toolbar-btn:hover {
+            transform: scale(1.1);
+        }
+        .toolbar-btn.active {
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.6);
+            transform: scale(1.05);
+        }
+        .transition-label {
+            font-size: 11px;
+            fill: #e5e7eb;
+            pointer-events: none;
+        }
+        .transition-label-bg {
+            fill: rgba(15, 23, 42, 0.9);
+            rx: 6;
+        }
+        .context-menu {
+            position: absolute;
+            background: linear-gradient(135deg, #1f2937, #374151);
+            border: 1px solid #4b5563;
+            border-radius: 12px;
+            padding: 6px 0;
+            z-index: 1000;
+            min-width: 160px;
+            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+            backdrop-filter: blur(10px);
+        }
+        .context-menu-item {
+            padding: 10px 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: all 0.2s;
+        }
+        .context-menu-item:hover {
+            background: linear-gradient(90deg, rgba(59, 130, 246, 0.3), transparent);
+            padding-left: 20px;
+        }
+        .ghost-line {
+            stroke: #a855f7;
+            stroke-width: 3;
+            stroke-dasharray: 8,4;
+            pointer-events: none;
+            filter: drop-shadow(0 0 5px rgba(168, 85, 247, 0.8));
+        }
+        .type-btn {
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .type-btn:hover {
+            transform: scale(1.1);
+        }
+        .type-btn.selected {
+            border-color: white;
+            transform: scale(1.15);
+            box-shadow: 0 0 10px currentColor;
+        }
+        .glow-blue { box-shadow: 0 0 15px rgba(59, 130, 246, 0.6); }
+        .glow-green { box-shadow: 0 0 15px rgba(34, 197, 94, 0.6); }
+        .glow-red { box-shadow: 0 0 15px rgba(239, 68, 68, 0.6); }
+        .glow-purple { box-shadow: 0 0 15px rgba(168, 85, 247, 0.6); }
+        
+        .floating-panel {
+            background: linear-gradient(135deg, rgba(31, 41, 55, 0.95), rgba(17, 24, 39, 0.95));
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(75, 85, 99, 0.5);
+        }
+        
+        .btn-3d {
+            transition: all 0.15s;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+        }
+        .btn-3d:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 rgba(0,0,0,0.3);
+        }
+        
+        .zoom-controls {
+            position: absolute;
+            bottom: 10px;
+            right: 10px;
+            display: flex;
+            gap: 5px;
+            z-index: 100;
+        }
+        
+        .mini-map {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            width: 120px;
+            height: 80px;
+            background: rgba(0,0,0,0.5);
+            border: 1px solid #4b5563;
+            border-radius: 8px;
+            z-index: 100;
+            overflow: hidden;
+        }
+        
+        .shortcut-hint {
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1f2937;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+        }
+        .toolbar-btn:hover .shortcut-hint {
+            opacity: 1;
+        }
+        
+        input:focus, select:focus {
+            outline: none;
+            box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.5);
+        }
+        
+        .example-card {
+            transition: all 0.2s;
+        }
+        .example-card:hover {
+            transform: translateX(5px);
+            background: linear-gradient(90deg, rgba(59, 130, 246, 0.2), transparent);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen overflow-x-hidden">
+    <div class="container mx-auto px-3 py-3 max-w-7xl">
+        <!-- Header -->
+        <div class="text-center mb-3">
+            <h1 class="text-2xl md:text-3xl font-bold bg-gradient-to-r from-blue-400 via-purple-500 to-pink-500 bg-clip-text text-transparent">
+                🔧 Interactive Turing Machine Builder
+            </h1>
+            <p class="text-gray-400 mt-1 text-xs md:text-sm">Click canvas to add states • Drag between states for transitions • Double-click to edit • Right-click for options</p>
+        </div>
+
+        <!-- Top Controls Bar -->
+        <div class="bg-gray-800/80 rounded-xl p-2 mb-3 flex flex-wrap gap-2 justify-center items-center">
+            <!-- Mode Toggle -->
+            <div class="bg-gray-700 rounded-lg p-1 flex">
+                <button id="singleTapeBtn" onclick="setMode('single')" class="px-3 py-1.5 rounded-md transition font-semibold text-sm bg-gradient-to-r from-blue-600 to-blue-500">Single Tape</button>
+                <button id="multiTapeBtn" onclick="setMode('multi')" class="px-3 py-1.5 rounded-md transition font-semibold text-sm text-gray-400 hover:text-white">Multi Tape</button>
+            </div>
+            
+            <!-- Tape Count -->
+            <div class="bg-gray-700 rounded-lg flex items-center gap-2 px-3 py-1.5">
+                <label class="text-gray-400 text-xs">Tapes:</label>
+                <input type="number" id="tapeCount" min="2" max="5" value="2" class="w-12 bg-gray-600 rounded px-2 py-0.5 text-center text-sm" onchange="updateTapeCount()">
+            </div>
+            
+            <!-- Speed -->
+            <div class="bg-gray-700 rounded-lg flex items-center gap-2 px-3 py-1.5">
+                <label class="text-gray-400 text-xs">Speed:</label>
+                <input type="range" id="speedSlider" min="50" max="1000" value="300" class="w-16">
+                <span id="speedValue" class="text-xs text-blue-400 w-10">300ms</span>
+            </div>
+            
+            <!-- Blank Symbol -->
+            <div class="bg-gray-700 rounded-lg flex items-center gap-2 px-3 py-1.5">
+                <label class="text-gray-400 text-xs">Blank:</label>
+                <input type="text" id="blankSymbol" value="_" maxlength="1" class="w-8 bg-gray-600 rounded px-1 py-0.5 text-center text-sm">
+            </div>
+            
+            <!-- Import/Export -->
+            <div class="flex gap-1">
+                <button onclick="exportMachine()" class="bg-gray-700 hover:bg-gray-600 px-3 py-1.5 rounded-lg text-xs flex items-center gap-1">
+                    📤 Export
+                </button>
+                <button onclick="document.getElementById('importFile').click()" class="bg-gray-700 hover:bg-gray-600 px-3 py-1.5 rounded-lg text-xs flex items-center gap-1">
+                    📥 Import
+                </button>
+                <input type="file" id="importFile" accept=".json" onchange="importMachine(event)" class="hidden">
+            </div>
+        </div>
+
+        <!-- Main Layout -->
+        <div class="grid lg:grid-cols-4 gap-3">
+            <!-- Left Panel -->
+            <div class="lg:col-span-1 space-y-3">
+                <!-- Diagram Tools -->
+                <div class="floating-panel rounded-xl p-3">
+                    <h3 class="text-sm font-semibold text-purple-400 mb-2 flex items-center gap-2">
+                        🛠️ Tools
+                        <span class="text-xs text-gray-500 font-normal">(or use keyboard)</span>
+                    </h3>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button onclick="setTool('select')" id="tool-select" class="toolbar-btn active bg-gray-700 hover:bg-gray-600 p-3 rounded-lg text-center text-xl relative" title="Select & Move">
+                            👆
+                            <span class="shortcut-hint">V - Select</span>
+                        </button>
+                        <button onclick="setTool('addState')" id="tool-addState" class="toolbar-btn bg-gray-700 hover:bg-gray-600 p-3 rounded-lg text-center text-xl relative" title="Add State">
+                            ⭕
+                            <span class="shortcut-hint">S - Add State</span>
+                        </button>
+                        <button onclick="setTool('addTransition')" id="tool-addTransition" class="toolbar-btn bg-gray-700 hover:bg-gray-600 p-3 rounded-lg text-center text-xl relative" title="Add Transition">
+                            ➡️
+                            <span class="shortcut-hint">T - Transition</span>
+                        </button>
+                        <button onclick="setTool('delete')" id="tool-delete" class="toolbar-btn bg-gray-700 hover:bg-gray-600 p-3 rounded-lg text-center text-xl relative" title="Delete">
+                            🗑️
+                            <span class="shortcut-hint">D - Delete</span>
+                        </button>
+                    </div>
+                    <div class="mt-2 text-xs text-gray-500 text-center" id="toolHint">Click states to select, drag to move. Click transitions to edit.</div>
+                </div>
+
+                <!-- State Properties -->
+                <div class="floating-panel rounded-xl p-3">
+                    <h3 class="text-sm font-semibold text-blue-400 mb-2">⚙️ State Properties</h3>
+                    <div id="stateProperties">
+                        <p class="text-gray-500 text-sm">Select a state to edit</p>
+                    </div>
+                </div>
+
+                <!-- Quick State Type Picker -->
+                <div class="floating-panel rounded-xl p-3">
+                    <h3 class="text-sm font-semibold text-cyan-400 mb-2">🎨 Quick Type Change</h3>
+                    <div id="quickTypePanel" class="text-gray-500 text-sm">
+                        <p>Select a state first</p>
+                    </div>
+                </div>
+
+                <!-- Transitions List -->
+                <div class="floating-panel rounded-xl p-3">
+                    <h3 class="text-sm font-semibold text-green-400 mb-2 flex justify-between items-center">
+                        <span>📝 Transitions</span>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-gray-500" id="transitionCount">0 rules</span>
+                            <button onclick="openAddTransitionForm()" class="text-xs bg-green-600/30 hover:bg-green-600/50 px-2 py-0.5 rounded transition" title="Add transition manually">+</button>
+                        </div>
+                    </h3>
+                    <div id="addTransitionForm" class="hidden mb-2 p-2 bg-gray-700/50 rounded-lg">
+                        <div class="flex gap-1 items-center mb-2">
+                            <select id="newTransFrom" class="flex-1 bg-gray-600 rounded px-2 py-1 text-xs"></select>
+                            <span class="text-gray-400">→</span>
+                            <select id="newTransTo" class="flex-1 bg-gray-600 rounded px-2 py-1 text-xs"></select>
+                        </div>
+                        <div class="flex gap-1">
+                            <button onclick="addTransitionFromForm()" class="flex-1 bg-green-600 hover:bg-green-500 px-2 py-1 rounded text-xs">Add</button>
+                            <button onclick="closeAddTransitionForm()" class="flex-1 bg-gray-600 hover:bg-gray-500 px-2 py-1 rounded text-xs">Cancel</button>
+                        </div>
+                    </div>
+                    <div id="transitionsList" class="space-y-1 max-h-32 overflow-y-auto text-xs">
+                        <p class="text-gray-500">Draw transitions on the diagram</p>
+                    </div>
+                </div>
+
+                <!-- Examples -->
+                <div class="floating-panel rounded-xl p-3">
+                    <h3 class="text-sm font-semibold text-yellow-400 mb-2">📦 Examples</h3>
+                    <div class="space-y-1">
+                        <button onclick="loadExample('binary')" class="example-card w-full text-left bg-gray-700/50 hover:bg-gray-700 px-3 py-2 rounded-lg text-xs flex items-center gap-2">
+                            <span class="text-lg">🔢</span> Binary Increment
+                        </button>
+                        <button onclick="loadExample('palindrome')" class="example-card w-full text-left bg-gray-700/50 hover:bg-gray-700 px-3 py-2 rounded-lg text-xs flex items-center gap-2">
+                            <span class="text-lg">🔄</span> Palindrome Checker
+                        </button>
+                        <button onclick="loadExample('copier')" class="example-card w-full text-left bg-gray-700/50 hover:bg-gray-700 px-3 py-2 rounded-lg text-xs flex items-center gap-2">
+                            <span class="text-lg">📋</span> String Copier (Multi)
+                        </button>
+                        <button onclick="loadExample('unary')" class="example-card w-full text-left bg-gray-700/50 hover:bg-gray-700 px-3 py-2 rounded-lg text-xs flex items-center gap-2">
+                            <span class="text-lg">➕</span> Unary Addition
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Middle: Diagram + Tape -->
+            <div class="lg:col-span-2 space-y-3">
+                <!-- Diagram Canvas -->
+                <div class="floating-panel rounded-xl p-3">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-sm font-semibold text-pink-400 flex items-center gap-2">
+                            🎨 State Diagram
+                            <span class="text-xs text-gray-500 font-normal" id="stateCount">0 states</span>
+                        </h3>
+                        <div class="flex gap-1">
+                            <button onclick="clearDiagram()" class="text-xs bg-red-600/30 hover:bg-red-600/50 px-2 py-1 rounded-lg transition">Clear</button>
+                            <button onclick="autoLayout()" class="text-xs bg-purple-600/30 hover:bg-purple-600/50 px-2 py-1 rounded-lg transition">Auto Layout</button>
+                            <button onclick="centerView()" class="text-xs bg-blue-600/30 hover:bg-blue-600/50 px-2 py-1 rounded-lg transition">Center</button>
+                        </div>
+                    </div>
+                    <div class="diagram-container diagram-grid rounded-xl border border-gray-700 overflow-hidden relative" style="height: 320px;" id="diagramContainer">
+                        <svg id="stateDiagram" width="100%" height="100%">
+                            <defs>
+                                <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                                    <polygon points="0 0, 10 3.5, 0 7" fill="#6b7280" />
+                                </marker>
+                                <marker id="arrowhead-active" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                                    <polygon points="0 0, 10 3.5, 0 7" fill="#22c55e" />
+                                </marker>
+                                <marker id="arrowhead-purple" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                                    <polygon points="0 0, 10 3.5, 0 7" fill="#a855f7" />
+                                </marker>
+                                <filter id="glow">
+                                    <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+                                    <feMerge>
+                                        <feMergeNode in="coloredBlur"/>
+                                        <feMergeNode in="SourceGraphic"/>
+                                    </feMerge>
+                                </filter>
+                            </defs>
+                            <g id="diagramContent">
+                                <line id="ghostLine" class="ghost-line" x1="0" y1="0" x2="0" y2="0" style="display:none;"/>
+                                <g id="transitionsGroup"></g>
+                                <g id="statesGroup"></g>
+                            </g>
+                        </svg>
+                        
+                        <!-- Zoom Controls -->
+                        <div class="zoom-controls">
+                            <button onclick="zoomIn()" class="bg-gray-800/80 hover:bg-gray-700 w-8 h-8 rounded-lg text-lg">+</button>
+                            <button onclick="zoomOut()" class="bg-gray-800/80 hover:bg-gray-700 w-8 h-8 rounded-lg text-lg">−</button>
+                            <button onclick="resetZoom()" class="bg-gray-800/80 hover:bg-gray-700 px-2 h-8 rounded-lg text-xs">Reset</button>
+                        </div>
+                        
+                        <!-- Context Menu -->
+                        <div id="contextMenu" class="context-menu hidden">
+                            <div class="context-menu-item hover:text-blue-400" onclick="setAsInitial()">🚀 Set as Initial</div>
+                            <div class="context-menu-item hover:text-green-400" onclick="setAsAccept()">✅ Set as Accept</div>
+                            <div class="context-menu-item hover:text-red-400" onclick="setAsReject()">❌ Set as Reject</div>
+                            <div class="context-menu-item hover:text-gray-300" onclick="setAsNormal()">⚪ Set as Normal</div>
+                            <hr class="border-gray-600 my-1">
+                            <div class="context-menu-item hover:text-purple-400" onclick="renameState()">✏️ Rename</div>
+                            <div class="context-menu-item hover:text-cyan-400" onclick="duplicateState()">📑 Duplicate</div>
+                            <div class="context-menu-item text-red-400 hover:text-red-300" onclick="deleteSelectedState()">🗑️ Delete</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Legend -->
+                    <div class="flex gap-3 mt-2 text-xs text-gray-400 justify-center flex-wrap">
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-blue-500"></span> Initial</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-green-500 ring-2 ring-green-400"></span> Accept</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-red-500"></span> Reject</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-gray-500"></span> Normal</span>
+                        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-full bg-yellow-500 animate-pulse"></span> Active</span>
+                    </div>
+                </div>
+
+                <!-- Tape Visualization -->
+                <div id="tapeVisualization" class="floating-panel rounded-xl p-3">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-sm font-semibold text-cyan-400">📼 Tape</h3>
+                        <div class="flex items-center gap-2">
+                            <span id="currentStateDisplay" class="text-xs bg-gray-700 px-2 py-1 rounded-lg">State: -</span>
+                            <span id="stepCounter" class="text-xs bg-gray-700 px-2 py-1 rounded-lg">Steps: 0</span>
+                        </div>
+                    </div>
+                    <div id="tapeInputs" class="space-y-2 mb-3"></div>
+                    <div id="tapesDisplay" class="space-y-3"></div>
+                </div>
+
+                <!-- Execution Controls -->
+                <div class="floating-panel rounded-xl p-3">
+                    <div class="flex flex-wrap gap-2 justify-center">
+                        <button onclick="resetMachine()" class="btn-3d bg-gradient-to-b from-gray-500 to-gray-600 hover:from-gray-400 hover:to-gray-500 px-5 py-2 rounded-lg font-semibold flex items-center gap-2 text-sm">
+                            🔄 Reset
+                        </button>
+                        <button onclick="stepMachine()" id="stepBtn" class="btn-3d bg-gradient-to-b from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 px-5 py-2 rounded-lg font-semibold flex items-center gap-2 text-sm">
+                            👣 Step
+                        </button>
+                        <button onclick="runMachine()" id="runBtn" class="btn-3d bg-gradient-to-b from-green-500 to-green-600 hover:from-green-400 hover:to-green-500 px-5 py-2 rounded-lg font-semibold flex items-center gap-2 text-sm">
+                            ▶️ Run
+                        </button>
+                        <button onclick="pauseMachine()" id="pauseBtn" class="btn-3d bg-gradient-to-b from-yellow-500 to-yellow-600 hover:from-yellow-400 hover:to-yellow-500 px-5 py-2 rounded-lg font-semibold flex items-center gap-2 text-sm hidden">
+                            ⏸️ Pause
+                        </button>
+                    </div>
+                    <div class="flex justify-center mt-2">
+                        <span id="statusText" class="text-sm font-semibold px-4 py-1 rounded-full bg-gray-700">⏳ Ready</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Log -->
+            <div class="lg:col-span-1">
+                <div class="floating-panel rounded-xl p-3 h-full">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-sm font-semibold text-orange-400">📜 Execution Log</h3>
+                        <button onclick="clearLog()" class="text-xs bg-gray-700 hover:bg-gray-600 px-2 py-1 rounded-lg">Clear</button>
+                    </div>
+                    <div id="executionLog" class="bg-gray-900/80 rounded-lg p-2 h-[500px] overflow-y-auto font-mono text-xs space-y-0.5">
+                        <p class="text-gray-500">Build your machine and run it!</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Keyboard Shortcuts Help -->
+        <div class="mt-3 text-center text-xs text-gray-500">
+            <span class="bg-gray-800 px-2 py-1 rounded">V</span> Select &nbsp;
+            <span class="bg-gray-800 px-2 py-1 rounded">S</span> Add State &nbsp;
+            <span class="bg-gray-800 px-2 py-1 rounded">T</span> Transition &nbsp;
+            <span class="bg-gray-800 px-2 py-1 rounded">D</span> Delete &nbsp;
+            <span class="bg-gray-800 px-2 py-1 rounded">Del</span> Remove Selected &nbsp;
+            <span class="bg-gray-800 px-2 py-1 rounded">Esc</span> Cancel &nbsp;
+            <span class="bg-gray-800 px-2 py-1 rounded">Space</span> Step
+        </div>
+    </div>
+
+    <!-- Transition Edit Modal -->
+    <div id="transitionModal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden backdrop-blur-sm">
+        <div class="floating-panel rounded-2xl p-6 max-w-md w-full mx-4 transform transition-all">
+            <h3 class="text-lg font-semibold text-purple-400 mb-4 flex items-center gap-2">
+                ✏️ Edit Transition
+            </h3>
+            <div id="transitionModalContent"></div>
+            <div class="flex gap-3 mt-5">
+                <button onclick="saveTransitionModal()" class="flex-1 btn-3d bg-gradient-to-b from-green-500 to-green-600 py-2.5 rounded-lg font-semibold">💾 Save</button>
+                <button onclick="deleteTransitionModal()" class="flex-1 btn-3d bg-gradient-to-b from-red-500 to-red-600 py-2.5 rounded-lg font-semibold">🗑️ Delete</button>
+                <button onclick="closeTransitionModal()" class="flex-1 btn-3d bg-gradient-to-b from-gray-500 to-gray-600 py-2.5 rounded-lg font-semibold">✖️ Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- State Name Modal -->
+    <div id="stateNameModal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 hidden backdrop-blur-sm">
+        <div class="floating-panel rounded-2xl p-6 max-w-sm w-full mx-4">
+            <h3 class="text-lg font-semibold text-blue-400 mb-4">✏️ State Name</h3>
+            <input type="text" id="stateNameInput" class="w-full bg-gray-700 rounded-lg px-4 py-3 text-lg text-center" placeholder="Enter state name">
+            <div class="flex gap-3 mt-4">
+                <button onclick="saveStateName()" class="flex-1 btn-3d bg-gradient-to-b from-green-500 to-green-600 py-2.5 rounded-lg font-semibold">Save</button>
+                <button onclick="closeStateNameModal()" class="flex-1 btn-3d bg-gradient-to-b from-gray-500 to-gray-600 py-2.5 rounded-lg font-semibold">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============ STATE ============
+        let mode = 'single';
+        let tapeCount = 1;
+        let tapes = [];
+        let headPositions = [];
+        let currentState = null;
+        let isRunning = false;
+        let runInterval = null;
+        let stepCount = 0;
+        let blankSymbol = '_';
+        let lastTransition = null;
+
+        // Diagram state
+        let states = {};
+        let transitions = [];
+        let selectedState = null;
+        let selectedTransition = null;
+        let currentTool = 'select';
+        let isDragging = false;
+        let isDrawingTransition = false;
+        let transitionStart = null;
+        let dragOffset = { x: 0, y: 0 };
+        
+        // Zoom/Pan
+        let zoom = 1;
+        let panX = 0, panY = 0;
+        let isPanning = false;
+        let panStart = { x: 0, y: 0 };
+
+        // Undo/Redo
+        let history = [];
+        let historyIndex = -1;
+
+        // ============ INIT ============
+        document.addEventListener('DOMContentLoaded', () => {
+            setupEventListeners();
+            updateTapeInputs();
+            renderTapes();
+            loadExample('binary');
+        });
+
+        function setupEventListeners() {
+            const svg = document.getElementById('stateDiagram');
+            const container = document.getElementById('diagramContainer');
+            
+            document.getElementById('speedSlider').addEventListener('input', (e) => {
+                document.getElementById('speedValue').textContent = e.target.value + 'ms';
+            });
+
+            svg.addEventListener('mousedown', handleMouseDown);
+            svg.addEventListener('mousemove', handleMouseMove);
+            svg.addEventListener('mouseup', handleMouseUp);
+            svg.addEventListener('mouseleave', handleMouseUp);
+            svg.addEventListener('dblclick', handleDoubleClick);
+            svg.addEventListener('contextmenu', handleContextMenu);
+            svg.addEventListener('wheel', handleWheel);
+            
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('#contextMenu') && !e.target.closest('.state-node')) {
+                    hideContextMenu();
+                }
+            });
+
+            document.addEventListener('keydown', handleKeyDown);
+            
+            // State name modal enter key
+            document.getElementById('stateNameInput').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') saveStateName();
+                if (e.key === 'Escape') closeStateNameModal();
+            });
+            
+            // Transition modal enter key
+            document.getElementById('transitionModal').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') saveTransitionModal();
+                if (e.key === 'Escape') closeTransitionModal();
+            });
+        }
+
+        function handleKeyDown(e) {
+            // Don't trigger shortcuts when typing in inputs
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
+                return;
+            }
+            
+            switch(e.key.toLowerCase()) {
+                case 'v': setTool('select'); break;
+                case 's': setTool('addState'); break;
+                case 't': setTool('addTransition'); break;
+                case 'd': setTool('delete'); break;
+                case 'delete':
+                case 'backspace':
+                    if (selectedState) deleteSelectedState();
+                    break;
+                case 'escape':
+                    selectedState = null;
+                    isDrawingTransition = false;
+                    pendingTransitionSource = null;
+                    document.getElementById('ghostLine').style.display = 'none';
+                    hideContextMenu();
+                    closeTransitionModal();
+                    closeStateNameModal();
+                    renderDiagram();
+                    updateToolHint();
+                    break;
+                case ' ':
+                    e.preventDefault();
+                    stepMachine();
+                    break;
+                case 'r':
+                    if (e.ctrlKey || e.metaKey) return;
+                    resetMachine();
+                    break;
+                case 'z':
+                    if (e.ctrlKey || e.metaKey) undo();
+                    break;
+                case 'y':
+                    if (e.ctrlKey || e.metaKey) redo();
+                    break;
+            }
+        }
+
+        // ============ TOOLS ============
+        function setTool(tool) {
+            currentTool = tool;
+            document.querySelectorAll('.toolbar-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`tool-${tool}`).classList.add('active');
+            
+            // Reset pending transition when changing tools
+            pendingTransitionSource = null;
+            document.getElementById('ghostLine').style.display = 'none';
+            highlightTargetState(null);
+            
+            updateToolHint();
+            
+            // Change cursor
+            const svg = document.getElementById('stateDiagram');
+            svg.style.cursor = tool === 'addState' ? 'crosshair' : 
+                              tool === 'addTransition' ? 'pointer' :
+                              tool === 'delete' ? 'not-allowed' : 'default';
+        }
+
+        // ============ ZOOM/PAN ============
+        function handleWheel(e) {
+            e.preventDefault();
+            const delta = e.deltaY > 0 ? 0.9 : 1.1;
+            zoom = Math.max(0.3, Math.min(3, zoom * delta));
+            applyTransform();
+        }
+
+        function zoomIn() {
+            zoom = Math.min(3, zoom * 1.2);
+            applyTransform();
+        }
+
+        function zoomOut() {
+            zoom = Math.max(0.3, zoom / 1.2);
+            applyTransform();
+        }
+
+        function resetZoom() {
+            zoom = 1;
+            panX = 0;
+            panY = 0;
+            applyTransform();
+        }
+
+        function centerView() {
+            if (Object.keys(states).length === 0) return;
+            
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            Object.values(states).forEach(s => {
+                minX = Math.min(minX, s.x);
+                maxX = Math.max(maxX, s.x);
+                minY = Math.min(minY, s.y);
+                maxY = Math.max(maxY, s.y);
+            });
+            
+            const centerX = (minX + maxX) / 2;
+            const centerY = (minY + maxY) / 2;
+            
+            panX = rect.width / 2 - centerX;
+            panY = rect.height / 2 - centerY;
+            zoom = 1;
+            applyTransform();
+        }
+
+        function applyTransform() {
+            const content = document.getElementById('diagramContent');
+            content.setAttribute('transform', `translate(${panX}, ${panY}) scale(${zoom})`);
+        }
+
+        // ============ MOUSE HANDLERS ============
+        let mouseDownPos = { x: 0, y: 0 };
+        let hasDragged = false;
+        let pendingTransitionSource = null; // For click-to-click transition mode
+
+        function handleMouseDown(e) {
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            const rawX = e.clientX - rect.left;
+            const rawY = e.clientY - rect.top;
+            const x = (rawX - panX) / zoom;
+            const y = (rawY - panY) / zoom;
+            
+            mouseDownPos = { x: rawX, y: rawY };
+            hasDragged = false;
+            
+            const clickedState = getStateAtPosition(x, y);
+            const clickedTransition = getTransitionAtPosition(x, y);
+            
+            hideContextMenu();
+
+            // Middle mouse button for panning
+            if (e.button === 1) {
+                isPanning = true;
+                panStart = { x: e.clientX - panX, y: e.clientY - panY };
+                return;
+            }
+
+            if (currentTool === 'select') {
+                if (clickedState) {
+                    selectedState = clickedState;
+                    isDragging = true;
+                    dragOffset = {
+                        x: x - states[clickedState].x,
+                        y: y - states[clickedState].y
+                    };
+                    updateStateProperties();
+                    updateQuickTypePanel();
+                    renderDiagram();
+                } else if (clickedTransition !== null) {
+                    // Click on transition to edit it
+                    openTransitionModal(clickedTransition);
+                } else {
+                    // Start panning if clicking empty space
+                    isPanning = true;
+                    panStart = { x: e.clientX - panX, y: e.clientY - panY };
+                    selectedState = null;
+                    pendingTransitionSource = null;
+                    updateStateProperties();
+                    updateQuickTypePanel();
+                    renderDiagram();
+                    updateToolHint();
+                }
+            } else if (currentTool === 'addState') {
+                if (!clickedState) {
+                    saveToHistory();
+                    const name = generateStateName();
+                    states[name] = { x, y, type: Object.keys(states).length === 0 ? 'initial' : 'normal' };
+                    if (states[name].type === 'initial') currentState = name;
+                    selectedState = name;
+                    updateStateProperties();
+                    updateQuickTypePanel();
+                    renderDiagram();
+                    updateStateCount();
+                    log(`✨ Added state: ${name}`, 'text-green-400');
+                }
+            } else if (currentTool === 'addTransition') {
+                if (clickedState) {
+                    // Check if we have a pending source (click-to-click mode)
+                    if (pendingTransitionSource && pendingTransitionSource !== clickedState) {
+                        // Create transition from pending source to clicked state
+                        saveToHistory();
+                        createTransition(pendingTransitionSource, clickedState);
+                        pendingTransitionSource = null;
+                        document.getElementById('ghostLine').style.display = 'none';
+                        updateToolHint();
+                    } else if (pendingTransitionSource === clickedState) {
+                        // Clicked same state - create self-loop
+                        saveToHistory();
+                        createTransition(clickedState, clickedState);
+                        pendingTransitionSource = null;
+                        document.getElementById('ghostLine').style.display = 'none';
+                        updateToolHint();
+                    } else {
+                        // Start drawing transition (for drag mode)
+                        isDrawingTransition = true;
+                        transitionStart = clickedState;
+                        pendingTransitionSource = clickedState;
+                        highlightState(clickedState);
+                        updateToolHint();
+                    }
+                } else {
+                    // Clicked empty space - cancel pending transition
+                    pendingTransitionSource = null;
+                    document.getElementById('ghostLine').style.display = 'none';
+                    updateToolHint();
+                }
+            } else if (currentTool === 'delete') {
+                if (clickedState) {
+                    saveToHistory();
+                    deleteState(clickedState);
+                } else if (clickedTransition !== null) {
+                    saveToHistory();
+                    deleteTransitionByIndex(clickedTransition);
+                }
+            }
+        }
+
+        function handleMouseMove(e) {
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            const rawX = e.clientX - rect.left;
+            const rawY = e.clientY - rect.top;
+            const x = (rawX - panX) / zoom;
+            const y = (rawY - panY) / zoom;
+
+            // Check if we've moved enough to count as a drag
+            const dx = rawX - mouseDownPos.x;
+            const dy = rawY - mouseDownPos.y;
+            if (dx * dx + dy * dy > 25) {
+                hasDragged = true;
+            }
+
+            if (isPanning) {
+                panX = e.clientX - panStart.x;
+                panY = e.clientY - panStart.y;
+                applyTransform();
+                return;
+            }
+
+            if (isDragging && selectedState) {
+                states[selectedState].x = x - dragOffset.x;
+                states[selectedState].y = y - dragOffset.y;
+                renderDiagram();
+            }
+
+            // Show ghost line when drawing transition OR when we have a pending source
+            if ((isDrawingTransition && transitionStart) || pendingTransitionSource) {
+                const ghostLine = document.getElementById('ghostLine');
+                const sourceState = transitionStart || pendingTransitionSource;
+                const start = states[sourceState];
+                if (start) {
+                    ghostLine.setAttribute('x1', start.x);
+                    ghostLine.setAttribute('y1', start.y);
+                    ghostLine.setAttribute('x2', x);
+                    ghostLine.setAttribute('y2', y);
+                    ghostLine.style.display = 'block';
+                    ghostLine.setAttribute('marker-end', 'url(#arrowhead-purple)');
+                    
+                    // Highlight target state if hovering over one
+                    const hoverState = getStateAtPosition(x, y);
+                    highlightTargetState(hoverState);
+                }
+            }
+        }
+
+        function handleMouseUp(e) {
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            const rawX = e.clientX - rect.left;
+            const rawY = e.clientY - rect.top;
+            const x = (rawX - panX) / zoom;
+            const y = (rawY - panY) / zoom;
+
+            // Handle drag-to-create transition (only if actually dragged)
+            if (isDrawingTransition && transitionStart && hasDragged) {
+                const endState = getStateAtPosition(x, y);
+                if (endState) {
+                    saveToHistory();
+                    createTransition(transitionStart, endState);
+                    pendingTransitionSource = null;
+                    document.getElementById('ghostLine').style.display = 'none';
+                    updateToolHint();
+                }
+            }
+
+            isDragging = false;
+            isDrawingTransition = false;
+            isPanning = false;
+            transitionStart = null;
+            highlightTargetState(null);
+        }
+        
+        function highlightState(stateName) {
+            // Visual feedback that a state is selected as transition source
+            renderDiagram();
+        }
+        
+        function highlightTargetState(stateName) {
+            // Update visual to show potential target
+            document.querySelectorAll('.state-node').forEach(node => {
+                node.classList.remove('target-highlight');
+            });
+            if (stateName) {
+                const node = document.querySelector(`[data-state="${stateName}"]`);
+                if (node) node.classList.add('target-highlight');
+            }
+        }
+        
+        function updateToolHint() {
+            const hints = {
+                'select': 'Click states to select, drag to move. Click transitions to edit.',
+                'addState': 'Click on empty canvas to add a new state',
+                'addTransition': pendingTransitionSource 
+                    ? `Click target state to complete transition from "${pendingTransitionSource}" (or click empty space to cancel)`
+                    : 'Click source state, then click target state. Or drag between states.',
+                'delete': 'Click on states or transitions to delete them'
+            };
+            document.getElementById('toolHint').textContent = hints[currentTool];
+        }
+
+        function handleDoubleClick(e) {
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            const rawX = e.clientX - rect.left;
+            const rawY = e.clientY - rect.top;
+            const x = (rawX - panX) / zoom;
+            const y = (rawY - panY) / zoom;
+
+            const clickedState = getStateAtPosition(x, y);
+            const clickedTransition = getTransitionAtPosition(x, y);
+
+            if (clickedState) {
+                selectedState = clickedState;
+                openStateNameModal(clickedState);
+            } else if (clickedTransition !== null) {
+                openTransitionModal(clickedTransition);
+            }
+        }
+
+        function handleContextMenu(e) {
+            e.preventDefault();
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            const rawX = e.clientX - rect.left;
+            const rawY = e.clientY - rect.top;
+            const x = (rawX - panX) / zoom;
+            const y = (rawY - panY) / zoom;
+
+            const clickedState = getStateAtPosition(x, y);
+            if (clickedState) {
+                selectedState = clickedState;
+                renderDiagram();
+                showContextMenu(e.clientX, e.clientY);
+            }
+        }
+
+        // ============ CONTEXT MENU ============
+        function showContextMenu(x, y) {
+            const menu = document.getElementById('contextMenu');
+            const container = document.getElementById('diagramContainer');
+            const rect = container.getBoundingClientRect();
+            
+            menu.style.left = (x - rect.left) + 'px';
+            menu.style.top = (y - rect.top) + 'px';
+            menu.classList.remove('hidden');
+        }
+
+        function hideContextMenu() {
+            document.getElementById('contextMenu').classList.add('hidden');
+        }
+
+        function setAsInitial() {
+            if (!selectedState) return;
+            saveToHistory();
+            Object.keys(states).forEach(s => {
+                if (states[s].type === 'initial') states[s].type = 'normal';
+            });
+            states[selectedState].type = 'initial';
+            currentState = selectedState;
+            hideContextMenu();
+            renderDiagram();
+            updateStateProperties();
+            updateQuickTypePanel();
+            log(`🚀 Set ${selectedState} as initial state`, 'text-blue-400');
+        }
+
+        function setAsAccept() {
+            if (!selectedState) return;
+            saveToHistory();
+            if (states[selectedState].type === 'initial') {
+                Object.keys(states).forEach(s => {
+                    if (s !== selectedState && states[s].type !== 'accept' && states[s].type !== 'reject') {
+                        states[s].type = 'initial';
+                        currentState = s;
+                        return;
+                    }
+                });
+            }
+            states[selectedState].type = 'accept';
+            hideContextMenu();
+            renderDiagram();
+            updateStateProperties();
+            updateQuickTypePanel();
+            log(`✅ Set ${selectedState} as accept state`, 'text-green-400');
+        }
+
+        function setAsReject() {
+            if (!selectedState) return;
+            saveToHistory();
+            if (states[selectedState].type === 'initial') {
+                const other = Object.keys(states).find(s => s !== selectedState);
+                if (other) {
+                    states[other].type = 'initial';
+                    currentState = other;
+                }
+            }
+            states[selectedState].type = 'reject';
+            hideContextMenu();
+            renderDiagram();
+            updateStateProperties();
+            updateQuickTypePanel();
+            log(`❌ Set ${selectedState} as reject state`, 'text-red-400');
+        }
+
+        function setAsNormal() {
+            if (!selectedState) return;
+            if (states[selectedState].type === 'initial') {
+                log('⚠️ Set another state as initial first', 'text-yellow-400');
+                hideContextMenu();
+                return;
+            }
+            saveToHistory();
+            states[selectedState].type = 'normal';
+            hideContextMenu();
+            renderDiagram();
+            updateStateProperties();
+            updateQuickTypePanel();
+        }
+
+        function renameState() {
+            if (!selectedState) return;
+            hideContextMenu();
+            openStateNameModal(selectedState);
+        }
+
+        function duplicateState() {
+            if (!selectedState) return;
+            saveToHistory();
+            const name = generateStateName();
+            const original = states[selectedState];
+            states[name] = { 
+                x: original.x + 60, 
+                y: original.y + 40, 
+                type: original.type === 'initial' ? 'normal' : original.type 
+            };
+            hideContextMenu();
+            selectedState = name;
+            renderDiagram();
+            updateStateProperties();
+            updateQuickTypePanel();
+            updateStateCount();
+            log(`📑 Duplicated state as: ${name}`, 'text-cyan-400');
+        }
+
+        function deleteSelectedState() {
+            if (!selectedState) return;
+            saveToHistory();
+            deleteState(selectedState);
+            hideContextMenu();
+        }
+
+        function deleteState(stateName) {
+            const wasInitial = states[stateName].type === 'initial';
+            
+            delete states[stateName];
+            transitions = transitions.filter(t => t.from !== stateName && t.to !== stateName);
+            
+            if (selectedState === stateName) selectedState = null;
+            
+            // Reassign initial if needed
+            if (wasInitial && Object.keys(states).length > 0) {
+                const first = Object.keys(states)[0];
+                states[first].type = 'initial';
+                currentState = first;
+            } else if (Object.keys(states).length === 0) {
+                currentState = null;
+            }
+            
+            renderDiagram();
+            updateTransitionsList();
+            updateStateProperties();
+            updateQuickTypePanel();
+            updateStateCount();
+            log(`🗑️ Deleted state: ${stateName}`, 'text-red-400');
+        }
+
+        // ============ STATE NAME MODAL ============
+        function openStateNameModal(stateName) {
+            const modal = document.getElementById('stateNameModal');
+            const input = document.getElementById('stateNameInput');
+            input.value = stateName;
+            modal.classList.remove('hidden');
+            setTimeout(() => input.select(), 50);
+        }
+
+        function saveStateName() {
+            const newName = document.getElementById('stateNameInput').value.trim();
+            if (newName && newName !== selectedState && !states[newName]) {
+                saveToHistory();
+                states[newName] = { ...states[selectedState] };
+                delete states[selectedState];
+                
+                transitions.forEach(t => {
+                    if (t.from === selectedState) t.from = newName;
+                    if (t.to === selectedState) t.to = newName;
+                });
+                
+                if (currentState === selectedState) currentState = newName;
+                selectedState = newName;
+                
+                renderDiagram();
+                updateTransitionsList();
+                updateStateProperties();
+                updateQuickTypePanel();
+                log(`✏️ Renamed state to: ${newName}`, 'text-purple-400');
+            } else if (states[newName]) {
+                alert('State name already exists!');
+                return;
+            }
+            closeStateNameModal();
+        }
+
+        function closeStateNameModal() {
+            document.getElementById('stateNameModal').classList.add('hidden');
+        }
+
+        // ============ QUICK TYPE PANEL ============
+        function updateQuickTypePanel() {
+            const container = document.getElementById('quickTypePanel');
+            
+            if (!selectedState || !states[selectedState]) {
+                container.innerHTML = '<p class="text-gray-500 text-sm">Select a state first</p>';
+                return;
+            }
+            
+            const s = states[selectedState];
+            container.innerHTML = `
+                <div class="flex justify-center gap-2 mb-2">
+                    <button onclick="quickSetType('initial')" class="type-btn w-10 h-10 rounded-full bg-blue-600 hover:bg-blue-500 flex items-center justify-center text-lg ${s.type === 'initial' ? 'selected' : ''}" title="Initial">
+                        🚀
+                    </button>
+                    <button onclick="quickSetType('accept')" class="type-btn w-10 h-10 rounded-full bg-green-600 hover:bg-green-500 flex items-center justify-center text-lg ${s.type === 'accept' ? 'selected' : ''}" title="Accept">
+                        ✅
+                    </button>
+                    <button onclick="quickSetType('reject')" class="type-btn w-10 h-10 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center text-lg ${s.type === 'reject' ? 'selected' : ''}" title="Reject">
+                        ❌
+                    </button>
+                    <button onclick="quickSetType('normal')" class="type-btn w-10 h-10 rounded-full bg-gray-600 hover:bg-gray-500 flex items-center justify-center text-lg ${s.type === 'normal' ? 'selected' : ''}" title="Normal">
+                        ⚪
+                    </button>
+                </div>
+                <p class="text-center text-xs text-gray-400">Click to change type of <span class="text-purple-400 font-semibold">${selectedState}</span></p>
+            `;
+        }
+
+        function quickSetType(type) {
+            if (!selectedState) return;
+            
+            switch(type) {
+                case 'initial': setAsInitial(); break;
+                case 'accept': setAsAccept(); break;
+                case 'reject': setAsReject(); break;
+                case 'normal': setAsNormal(); break;
+            }
+        }
+
+        // ============ TRANSITIONS ============
+        function createTransition(from, to) {
+            if (mode === 'single') {
+                transitions.push({
+                    from, to,
+                    read: blankSymbol,
+                    write: blankSymbol,
+                    move: 'R'
+                });
+            } else {
+                transitions.push({
+                    from, to,
+                    reads: Array(tapeCount).fill(blankSymbol),
+                    writes: Array(tapeCount).fill(blankSymbol),
+                    moves: Array(tapeCount).fill('R')
+                });
+            }
+            
+            renderDiagram();
+            updateTransitionsList();
+            log(`➡️ Added transition: ${from} → ${to}`, 'text-purple-400');
+            
+            openTransitionModal(transitions.length - 1);
+        }
+
+        function openTransitionModal(index) {
+            selectedTransition = index;
+            const t = transitions[index];
+            const modal = document.getElementById('transitionModal');
+            const content = document.getElementById('transitionModalContent');
+            
+            if (mode === 'single') {
+                content.innerHTML = `
+                    <div class="space-y-4">
+                        <div class="text-center">
+                            <span class="text-blue-400 font-semibold">${t.from}</span>
+                            <span class="text-gray-400 mx-2">→</span>
+                            <span class="text-green-400 font-semibold">${t.to}</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-4">
+                            <div class="text-center">
+                                <label class="text-xs text-gray-400 block mb-1">Read</label>
+                                <input type="text" id="modal-read" value="${t.read}" maxlength="1" class="w-full bg-gray-700 rounded-lg px-3 py-3 text-center text-xl font-mono">
+                            </div>
+                            <div class="text-center">
+                                <label class="text-xs text-gray-400 block mb-1">Write</label>
+                                <input type="text" id="modal-write" value="${t.write}" maxlength="1" class="w-full bg-gray-700 rounded-lg px-3 py-3 text-center text-xl font-mono">
+                            </div>
+                            <div class="text-center">
+                                <label class="text-xs text-gray-400 block mb-1">Move</label>
+                                <select id="modal-move" class="w-full bg-gray-700 rounded-lg px-3 py-3 text-center text-xl">
+                                    <option value="L" ${t.move === 'L' ? 'selected' : ''}>← L</option>
+                                    <option value="R" ${t.move === 'R' ? 'selected' : ''}>R →</option>
+                                    <option value="S" ${t.move === 'S' ? 'selected' : ''}>• S</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                let html = `
+                    <div class="text-center mb-4">
+                        <span class="text-blue-400 font-semibold">${t.from}</span>
+                        <span class="text-gray-400 mx-2">→</span>
+                        <span class="text-green-400 font-semibold">${t.to}</span>
+                    </div>
+                    <div class="space-y-3">
+                `;
+                for (let i = 0; i < tapeCount; i++) {
+                    html += `
+                        <div class="flex items-center gap-2 bg-gray-700/50 rounded-lg p-2">
+                            <span class="text-cyan-400 text-xs w-16">Tape ${i+1}</span>
+                            <input type="text" id="modal-read-${i}" value="${t.reads?.[i] || blankSymbol}" maxlength="1" class="w-12 bg-gray-600 rounded px-2 py-1.5 text-center font-mono">
+                            <span class="text-gray-500">→</span>
+                            <input type="text" id="modal-write-${i}" value="${t.writes?.[i] || blankSymbol}" maxlength="1" class="w-12 bg-gray-600 rounded px-2 py-1.5 text-center font-mono">
+                            <select id="modal-move-${i}" class="bg-gray-600 rounded px-2 py-1.5">
+                                <option value="L" ${t.moves?.[i] === 'L' ? 'selected' : ''}>← L</option>
+                                <option value="R" ${t.moves?.[i] === 'R' ? 'selected' : ''}>R →</option>
+                                <option value="S" ${t.moves?.[i] === 'S' ? 'selected' : ''}>• S</option>
+                            </select>
+                        </div>
+                    `;
+                }
+                html += '</div>';
+                content.innerHTML = html;
+            }
+            
+            modal.classList.remove('hidden');
+        }
+
+        function saveTransitionModal() {
+            saveToHistory();
+            const t = transitions[selectedTransition];
+            
+            if (mode === 'single') {
+                t.read = document.getElementById('modal-read').value || blankSymbol;
+                t.write = document.getElementById('modal-write').value || blankSymbol;
+                t.move = document.getElementById('modal-move').value;
+            } else {
+                t.reads = [];
+                t.writes = [];
+                t.moves = [];
+                for (let i = 0; i < tapeCount; i++) {
+                    t.reads[i] = document.getElementById(`modal-read-${i}`).value || blankSymbol;
+                    t.writes[i] = document.getElementById(`modal-write-${i}`).value || blankSymbol;
+                    t.moves[i] = document.getElementById(`modal-move-${i}`).value;
+                }
+            }
+            
+            closeTransitionModal();
+            renderDiagram();
+            updateTransitionsList();
+            log('💾 Transition updated', 'text-green-400');
+        }
+
+        function deleteTransitionModal() {
+            saveToHistory();
+            deleteTransitionByIndex(selectedTransition);
+            closeTransitionModal();
+        }
+
+        function closeTransitionModal() {
+            document.getElementById('transitionModal').classList.add('hidden');
+            selectedTransition = null;
+        }
+
+        function deleteTransitionByIndex(index) {
+            const t = transitions[index];
+            transitions.splice(index, 1);
+            renderDiagram();
+            updateTransitionsList();
+            log(`🗑️ Deleted transition: ${t.from} → ${t.to}`, 'text-red-400');
+        }
+
+        function updateTransitionsList() {
+            const container = document.getElementById('transitionsList');
+            document.getElementById('transitionCount').textContent = `${transitions.length} rules`;
+            
+            if (transitions.length === 0) {
+                container.innerHTML = '<p class="text-gray-500">Draw transitions on the diagram</p>';
+                return;
+            }
+            
+            container.innerHTML = transitions.map((t, i) => {
+                let label = mode === 'single' 
+                    ? `${t.read}→${t.write},${t.move}`
+                    : `[${t.reads?.join('')}]→[${t.writes?.join('')}]`;
+                const isSelfLoop = t.from === t.to;
+                return `
+                    <div class="flex justify-between items-center bg-gray-700/50 rounded-lg px-2 py-1.5 hover:bg-gray-700 cursor-pointer transition group" 
+                         onclick="openTransitionModal(${i})"
+                         onmouseenter="highlightTransitionInDiagram(${i})"
+                         onmouseleave="unhighlightTransitionInDiagram()">
+                        <div class="flex items-center gap-1">
+                            <span class="text-blue-400 font-semibold">${t.from}</span>
+                            <span class="text-gray-500">${isSelfLoop ? '↺' : '→'}</span>
+                            <span class="text-green-400 font-semibold">${t.to}</span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-purple-400 font-mono text-xs">${label}</span>
+                            <button onclick="event.stopPropagation(); deleteTransitionByIndex(${i})" class="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-300 ml-1">✕</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        function highlightTransitionInDiagram(index) {
+            const t = transitions[index];
+            if (!t) return;
+            document.querySelectorAll('.arrow-path').forEach((path, i) => {
+                if (i === index) {
+                    path.classList.add('highlighted');
+                    path.style.stroke = '#a855f7';
+                    path.style.strokeWidth = '4';
+                }
+            });
+        }
+        
+        function unhighlightTransitionInDiagram() {
+            document.querySelectorAll('.arrow-path').forEach(path => {
+                path.classList.remove('highlighted');
+                path.style.stroke = '';
+                path.style.strokeWidth = '';
+            });
+        }
+        
+        function openAddTransitionForm() {
+            const stateNames = Object.keys(states);
+            if (stateNames.length < 1) {
+                alert('Add at least one state first!');
+                return;
+            }
+            
+            const fromSelect = document.getElementById('newTransFrom');
+            const toSelect = document.getElementById('newTransTo');
+            
+            fromSelect.innerHTML = stateNames.map(s => `<option value="${s}">${s}</option>`).join('');
+            toSelect.innerHTML = stateNames.map(s => `<option value="${s}">${s}</option>`).join('');
+            
+            document.getElementById('addTransitionForm').classList.remove('hidden');
+        }
+        
+        function closeAddTransitionForm() {
+            document.getElementById('addTransitionForm').classList.add('hidden');
+        }
+        
+        function addTransitionFromForm() {
+            const from = document.getElementById('newTransFrom').value;
+            const to = document.getElementById('newTransTo').value;
+            
+            if (from && to) {
+                saveToHistory();
+                createTransition(from, to);
+                closeAddTransitionForm();
+            }
+        }
+
+        // ============ HELPERS ============
+        function getStateAtPosition(x, y) {
+            const radius = 30;
+            for (const [name, state] of Object.entries(states)) {
+                const dx = x - state.x;
+                const dy = y - state.y;
+                if (dx * dx + dy * dy <= radius * radius) {
+                    return name;
+                }
+            }
+            return null;
+        }
+
+        function getTransitionAtPosition(x, y) {
+            for (let i = 0; i < transitions.length; i++) {
+                const t = transitions[i];
+                if (!states[t.from] || !states[t.to]) continue;
+                
+                const sx = states[t.from].x;
+                const sy = states[t.from].y;
+                const tx = states[t.to].x;
+                const ty = states[t.to].y;
+                
+                const dist = pointToLineDistance(x, y, sx, sy, tx, ty);
+                if (dist < 20) return i;
+            }
+            return null;
+        }
+
+        function pointToLineDistance(px, py, x1, y1, x2, y2) {
+            const A = px - x1;
+            const B = py - y1;
+            const C = x2 - x1;
+            const D = y2 - y1;
+            
+            const dot = A * C + B * D;
+            const lenSq = C * C + D * D;
+            let param = -1;
+            
+            if (lenSq !== 0) param = dot / lenSq;
+            
+            let xx, yy;
+            if (param < 0) { xx = x1; yy = y1; }
+            else if (param > 1) { xx = x2; yy = y2; }
+            else { xx = x1 + param * C; yy = y1 + param * D; }
+            
+            const dx = px - xx;
+            const dy = py - yy;
+            return Math.sqrt(dx * dx + dy * dy);
+        }
+
+        function generateStateName() {
+            let i = 0;
+            while (states[`q${i}`]) i++;
+            return `q${i}`;
+        }
+
+        function updateStateCount() {
+            document.getElementById('stateCount').textContent = `${Object.keys(states).length} states`;
+        }
+
+        function updateStateProperties() {
+            const container = document.getElementById('stateProperties');
+            
+            if (!selectedState || !states[selectedState]) {
+                container.innerHTML = '<p class="text-gray-500 text-sm">Select a state to edit</p>';
+                return;
+            }
+            
+            const s = states[selectedState];
+            const typeColors = {
+                'initial': 'text-blue-400',
+                'accept': 'text-green-400',
+                'reject': 'text-red-400',
+                'normal': 'text-gray-400'
+            };
+            
+            container.innerHTML = `
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-400 text-sm">Name:</span>
+                        <span class="font-mono text-purple-400 font-semibold">${selectedState}</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-400 text-sm">Type:</span>
+                        <span class="font-semibold ${typeColors[s.type]}">${s.type.charAt(0).toUpperCase() + s.type.slice(1)}</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-400 text-sm">Position:</span>
+                        <span class="text-gray-300 text-xs">(${Math.round(s.x)}, ${Math.round(s.y)})</span>
+                    </div>
+                    <div class="flex gap-1 mt-3">
+                        <button onclick="renameState()" class="flex-1 bg-purple-600/30 hover:bg-purple-600/50 px-2 py-1.5 rounded-lg text-xs transition">✏️ Rename</button>
+                        <button onclick="duplicateState()" class="flex-1 bg-cyan-600/30 hover:bg-cyan-600/50 px-2 py-1.5 rounded-lg text-xs transition">📑 Clone</button>
+                        <button onclick="deleteSelectedState()" class="flex-1 bg-red-600/30 hover:bg-red-600/50 px-2 py-1.5 rounded-lg text-xs transition">🗑️</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ============ UNDO/REDO ============
+        function saveToHistory() {
+            const state = JSON.stringify({ states, transitions });
+            history = history.slice(0, historyIndex + 1);
+            history.push(state);
+            historyIndex++;
+            if (history.length > 50) {
+                history.shift();
+                historyIndex--;
+            }
+        }
+
+        function undo() {
+            if (historyIndex > 0) {
+                historyIndex--;
+                const state = JSON.parse(history[historyIndex]);
+                states = state.states;
+                transitions = state.transitions;
+                selectedState = null;
+                renderDiagram();
+                updateTransitionsList();
+                updateStateProperties();
+                updateQuickTypePanel();
+                updateStateCount();
+                log('↩️ Undo', 'text-yellow-400');
+            }
+        }
+
+        function redo() {
+            if (historyIndex < history.length - 1) {
+                historyIndex++;
+                const state = JSON.parse(history[historyIndex]);
+                states = state.states;
+                transitions = state.transitions;
+                selectedState = null;
+                renderDiagram();
+                updateTransitionsList();
+                updateStateProperties();
+                updateQuickTypePanel();
+                updateStateCount();
+                log('↪️ Redo', 'text-yellow-400');
+            }
+        }
+
+        // ============ DIAGRAM RENDERING ============
+        function renderDiagram() {
+            const statesGroup = document.getElementById('statesGroup');
+            const transitionsGroup = document.getElementById('transitionsGroup');
+            
+            statesGroup.innerHTML = '';
+            transitionsGroup.innerHTML = '';
+            
+            // Group transitions
+            const transitionMap = {};
+            transitions.forEach((t, idx) => {
+                const key = `${t.from}->${t.to}`;
+                if (!transitionMap[key]) transitionMap[key] = [];
+                transitionMap[key].push({ ...t, index: idx });
+            });
+            
+            // Draw transitions
+            Object.entries(transitionMap).forEach(([key, transArray]) => {
+                const [from, to] = key.split('->');
+                if (!states[from] || !states[to]) return;
+                
+                const isActive = lastTransition && lastTransition.from === from && lastTransition.to === to;
+                
+                const sx = states[from].x;
+                const sy = states[from].y;
+                const tx = states[to].x;
+                const ty = states[to].y;
+                
+                let labels = transArray.map(t => {
+                    if (mode === 'single') return `${t.read}→${t.write},${t.move}`;
+                    return `[${t.reads?.join('')}]→[${t.writes?.join('')}]`;
+                });
+                let labelText = labels.join(' | ');
+                if (labelText.length > 20) labelText = labelText.substring(0, 18) + '...';
+                
+                if (from === to) {
+                    // Self-loop
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    const d = `M ${sx - 18} ${sy - 28} C ${sx - 55} ${sy - 75}, ${sx + 55} ${sy - 75}, ${sx + 18} ${sy - 28}`;
+                    path.setAttribute('d', d);
+                    path.setAttribute('class', `arrow-path ${isActive ? 'active' : ''}`);
+                    path.setAttribute('marker-end', isActive ? 'url(#arrowhead-active)' : 'url(#arrowhead)');
+                    path.onclick = () => openTransitionModal(transArray[0].index);
+                    transitionsGroup.appendChild(path);
+                    
+                    addTransitionLabel(transitionsGroup, sx, sy - 80, labelText, isActive);
+                } else {
+                    const dx = tx - sx;
+                    const dy = ty - sy;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    
+                    const nodeRadius = 30;
+                    const ratio1 = nodeRadius / dist;
+                    const ratio2 = (dist - nodeRadius - 8) / dist;
+                    
+                    const startX = sx + dx * ratio1;
+                    const startY = sy + dy * ratio1;
+                    const endX = sx + dx * ratio2;
+                    const endY = sy + dy * ratio2;
+                    
+                    const reverseKey = `${to}->${from}`;
+                    const hasBidirectional = transitionMap[reverseKey];
+                    const curveOffset = hasBidirectional ? 30 : 0;
+                    
+                    const perpX = -dy / dist * curveOffset;
+                    const perpY = dx / dist * curveOffset;
+                    const midX = (startX + endX) / 2 + perpX;
+                    const midY = (startY + endY) / 2 + perpY;
+                    
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    const d = curveOffset === 0 
+                        ? `M ${startX} ${startY} L ${endX} ${endY}`
+                        : `M ${startX} ${startY} Q ${midX} ${midY} ${endX} ${endY}`;
+                    path.setAttribute('d', d);
+                    path.setAttribute('class', `arrow-path ${isActive ? 'active' : ''}`);
+                    path.setAttribute('marker-end', isActive ? 'url(#arrowhead-active)' : 'url(#arrowhead)');
+                    path.onclick = () => openTransitionModal(transArray[0].index);
+                    transitionsGroup.appendChild(path);
+                    
+                    addTransitionLabel(transitionsGroup, midX, midY - 12, labelText, isActive);
+                }
+            });
+            
+            // Draw states
+            Object.entries(states).forEach(([name, state]) => {
+                const isActive = name === currentState && stepCount > 0;
+                const isSelected = name === selectedState;
+                const isTransitionSource = name === pendingTransitionSource;
+                
+                const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+                g.setAttribute('class', `state-node ${isActive ? 'active' : ''} ${isSelected ? 'selected' : ''} ${isTransitionSource ? 'transition-source' : ''}`);
+                g.setAttribute('data-state', name);
+                g.setAttribute('transform', `translate(${state.x}, ${state.y})`);
+                
+                // Outer ring for accept
+                if (state.type === 'accept') {
+                    const outer = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                    outer.setAttribute('r', '35');
+                    outer.setAttribute('fill', 'none');
+                    outer.setAttribute('stroke', '#22c55e');
+                    outer.setAttribute('stroke-width', '3');
+                    g.appendChild(outer);
+                }
+                
+                // Main circle
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('r', '28');
+                
+                let fillColor = '#374151';
+                let strokeColor = '#6b7280';
+                
+                if (state.type === 'initial') { fillColor = '#1e40af'; strokeColor = '#3b82f6'; }
+                else if (state.type === 'accept') { fillColor = '#166534'; strokeColor = '#22c55e'; }
+                else if (state.type === 'reject') { fillColor = '#991b1b'; strokeColor = '#ef4444'; }
+                
+                if (isActive) { fillColor = '#b45309'; strokeColor = '#fbbf24'; }
+                if (isSelected) { strokeColor = '#a855f7'; }
+                if (isTransitionSource) { strokeColor = '#a855f7'; fillColor = '#581c87'; }
+                
+                circle.setAttribute('fill', fillColor);
+                circle.setAttribute('stroke', strokeColor);
+                circle.setAttribute('stroke-width', isSelected ? '4' : '3');
+                g.appendChild(circle);
+                
+                // Initial arrow
+                if (state.type === 'initial') {
+                    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    arrow.setAttribute('d', 'M -60 0 L -35 0');
+                    arrow.setAttribute('stroke', '#60a5fa');
+                    arrow.setAttribute('stroke-width', '3');
+                    arrow.setAttribute('fill', 'none');
+                    arrow.setAttribute('marker-end', 'url(#arrowhead)');
+                    g.appendChild(arrow);
+                }
+                
+                // Label
+                const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('dy', '5');
+                text.setAttribute('fill', 'white');
+                text.setAttribute('font-size', '13');
+                text.setAttribute('font-weight', 'bold');
+                text.setAttribute('pointer-events', 'none');
+                text.textContent = name.length > 6 ? name.substring(0, 5) + '..' : name;
+                g.appendChild(text);
+                
+                statesGroup.appendChild(g);
+            });
+        }
+
+        function addTransitionLabel(group, x, y, text, isActive) {
+            const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            const textWidth = text.length * 6 + 12;
+            bg.setAttribute('x', x - textWidth / 2);
+            bg.setAttribute('y', y - 9);
+            bg.setAttribute('width', textWidth);
+            bg.setAttribute('height', 18);
+            bg.setAttribute('class', 'transition-label-bg');
+            bg.setAttribute('fill', isActive ? 'rgba(34, 197, 94, 0.3)' : 'rgba(15, 23, 42, 0.9)');
+            group.appendChild(bg);
+            
+            const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            label.setAttribute('x', x);
+            label.setAttribute('y', y + 4);
+            label.setAttribute('text-anchor', 'middle');
+            label.setAttribute('class', 'transition-label');
+            label.setAttribute('fill', isActive ? '#22c55e' : '#e5e7eb');
+            label.textContent = text;
+            group.appendChild(label);
+        }
+
+        function autoLayout() {
+            const stateNames = Object.keys(states);
+            if (stateNames.length === 0) return;
+            
+            saveToHistory();
+            
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            const centerX = rect.width / 2;
+            const centerY = rect.height / 2;
+            const radius = Math.min(rect.width, rect.height) * 0.32;
+            
+            // Put initial state at left
+            const initial = stateNames.find(s => states[s].type === 'initial') || stateNames[0];
+            const others = stateNames.filter(s => s !== initial);
+            
+            states[initial].x = centerX - radius;
+            states[initial].y = centerY;
+            
+            others.forEach((name, i) => {
+                const angle = (2 * Math.PI * i) / others.length - Math.PI / 2;
+                states[name].x = centerX + radius * 0.7 * Math.cos(angle);
+                states[name].y = centerY + radius * 0.7 * Math.sin(angle);
+            });
+            
+            renderDiagram();
+            log('🔄 Auto-layout applied', 'text-purple-400');
+        }
+
+        function clearDiagram() {
+            if (!confirm('Clear all states and transitions?')) return;
+            saveToHistory();
+            states = {};
+            transitions = [];
+            selectedState = null;
+            currentState = null;
+            renderDiagram();
+            updateTransitionsList();
+            updateStateProperties();
+            updateQuickTypePanel();
+            updateStateCount();
+            log('🗑️ Diagram cleared', 'text-yellow-400');
+        }
+
+        // ============ TAPE FUNCTIONS ============
+        function setMode(newMode) {
+            mode = newMode;
+            tapeCount = mode === 'single' ? 1 : parseInt(document.getElementById('tapeCount').value);
+            
+            document.getElementById('singleTapeBtn').className = mode === 'single' 
+                ? 'px-3 py-1.5 rounded-md transition font-semibold text-sm bg-gradient-to-r from-blue-600 to-blue-500'
+                : 'px-3 py-1.5 rounded-md transition font-semibold text-sm text-gray-400 hover:text-white';
+            document.getElementById('multiTapeBtn').className = mode === 'multi'
+                ? 'px-3 py-1.5 rounded-md transition font-semibold text-sm bg-gradient-to-r from-blue-600 to-blue-500'
+                : 'px-3 py-1.5 rounded-md transition font-semibold text-sm text-gray-400 hover:text-white';
+            
+            document.getElementById('tapeCount').disabled = mode === 'single';
+            
+            transitions = transitions.map(t => {
+                if (mode === 'single') {
+                    return { from: t.from, to: t.to, read: t.read || t.reads?.[0] || blankSymbol, write: t.write || t.writes?.[0] || blankSymbol, move: t.move || t.moves?.[0] || 'R' };
+                } else {
+                    return { from: t.from, to: t.to, reads: t.reads || Array(tapeCount).fill(t.read || blankSymbol), writes: t.writes || Array(tapeCount).fill(t.write || blankSymbol), moves: t.moves || Array(tapeCount).fill(t.move || 'R') };
+                }
+            });
+            
+            resetMachine();
+            updateTapeInputs();
+            updateTransitionsList();
+            renderDiagram();
+        }
+
+        function updateTapeCount() {
+            if (mode === 'multi') {
+                tapeCount = parseInt(document.getElementById('tapeCount').value);
+                resetMachine();
+                updateTapeInputs();
+            }
+        }
+
+        function updateTapeInputs() {
+            const container = document.getElementById('tapeInputs');
+            container.innerHTML = '';
+            
+            for (let i = 0; i < tapeCount; i++) {
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-2';
+                div.innerHTML = `
+                    <label class="text-xs text-cyan-400 w-14 font-semibold">Tape ${i + 1}:</label>
+                    <input type="text" id="tapeInput${i}" value="${tapes[i] ? tapes[i].join('') : ''}" 
+                           placeholder="Enter input..." 
+                           class="flex-1 bg-gray-700 rounded-lg px-3 py-1.5 font-mono text-sm"
+                           onchange="updateTapeFromInput(${i})">
+                    <button onclick="clearTape(${i})" class="bg-gray-700 hover:bg-gray-600 px-2 py-1.5 rounded-lg text-xs">Clear</button>
+                `;
+                container.appendChild(div);
+            }
+        }
+
+        function clearTape(tapeIndex) {
+            tapes[tapeIndex] = [blankSymbol];
+            document.getElementById(`tapeInput${tapeIndex}`).value = '';
+            renderTapes();
+        }
+
+        function updateTapeFromInput(tapeIndex) {
+            const input = document.getElementById(`tapeInput${tapeIndex}`).value;
+            tapes[tapeIndex] = input.split('');
+            if (tapes[tapeIndex].length === 0) tapes[tapeIndex] = [blankSymbol];
+            renderTapes();
+        }
+
+        function renderTapes() {
+            const container = document.getElementById('tapesDisplay');
+            container.innerHTML = '';
+            
+            for (let t = 0; t < tapeCount; t++) {
+                const tape = tapes[t] || [blankSymbol];
+                const headPos = headPositions[t] || 0;
+                
+                const tapeDiv = document.createElement('div');
+                tapeDiv.className = 'space-y-1';
+                
+                if (tapeCount > 1) {
+                    const label = document.createElement('div');
+                    label.className = 'text-xs text-cyan-400 font-semibold';
+                    label.textContent = `Tape ${t + 1}`;
+                    tapeDiv.appendChild(label);
+                }
+                
+                const cellsContainer = document.createElement('div');
+                cellsContainer.className = 'tape-container flex gap-1 overflow-x-auto pb-2 px-1';
+                
+                const minCells = Math.max(tape.length + 5, headPos + 8, 20);
+                
+                for (let i = 0; i < minCells; i++) {
+                    const cell = document.createElement('div');
+                    const value = tape[i] || blankSymbol;
+                    const isHead = i === headPos;
+                    
+                    cell.className = `tape-cell min-w-10 h-10 flex items-center justify-center rounded-lg border-2 font-mono font-bold cursor-pointer transition-all
+                        ${isHead ? 'head bg-gradient-to-b from-blue-500 to-blue-600 border-blue-400 text-white' : 'bg-gray-700 border-gray-600 hover:border-gray-500'}`;
+                    cell.textContent = value;
+                    cell.onclick = () => editCell(t, i);
+                    cellsContainer.appendChild(cell);
+                }
+                
+                tapeDiv.appendChild(cellsContainer);
+                container.appendChild(tapeDiv);
+            }
+            
+            // Scroll to head
+            setTimeout(() => {
+                document.querySelectorAll('.tape-container').forEach((container, t) => {
+                    const headPos = headPositions[t] || 0;
+                    const scrollTarget = Math.max(0, headPos * 44 - container.clientWidth / 2);
+                    container.scrollTo({ left: scrollTarget, behavior: 'smooth' });
+                });
+            }, 50);
+            
+            document.getElementById('currentStateDisplay').textContent = `State: ${currentState || '-'}`;
+        }
+
+        function editCell(tapeIndex, cellIndex) {
+            const currentValue = tapes[tapeIndex]?.[cellIndex] || blankSymbol;
+            const newValue = prompt(`Edit cell ${cellIndex}:`, currentValue);
+            if (newValue !== null && newValue.length === 1) {
+                while (tapes[tapeIndex].length <= cellIndex) {
+                    tapes[tapeIndex].push(blankSymbol);
+                }
+                tapes[tapeIndex][cellIndex] = newValue;
+                document.getElementById(`tapeInput${tapeIndex}`).value = tapes[tapeIndex].join('');
+                renderTapes();
+            }
+        }
+
+        // ============ EXECUTION ============
+        function resetMachine() {
+            pauseMachine();
+            blankSymbol = document.getElementById('blankSymbol').value || '_';
+            currentState = Object.keys(states).find(s => states[s].type === 'initial') || Object.keys(states)[0];
+            stepCount = 0;
+            lastTransition = null;
+            
+            tapes = [];
+            headPositions = [];
+            
+            for (let i = 0; i < tapeCount; i++) {
+                const input = document.getElementById(`tapeInput${i}`);
+                const content = input ? input.value : '';
+                tapes[i] = content.length > 0 ? content.split('') : [blankSymbol];
+                headPositions[i] = 0;
+            }
+            
+            renderTapes();
+            renderDiagram();
+            updateStatus('⏳ Ready', 'bg-gray-700 text-gray-300');
+            document.getElementById('stepCounter').textContent = 'Steps: 0';
+            log('🔄 Machine reset', 'text-blue-400');
+        }
+
+        function findTransition() {
+            if (mode === 'single') {
+                const read = tapes[0]?.[headPositions[0]] || blankSymbol;
+                return transitions.find(t => t.from === currentState && t.read === read);
+            } else {
+                return transitions.find(t => {
+                    if (t.from !== currentState) return false;
+                    for (let i = 0; i < tapeCount; i++) {
+                        const read = tapes[i]?.[headPositions[i]] || blankSymbol;
+                        if ((t.reads?.[i] || blankSymbol) !== read) return false;
+                    }
+                    return true;
+                });
+            }
+        }
+
+        function applyTransition(transition) {
+            lastTransition = transition;
+            let logMsg = `Step ${stepCount + 1}: ${currentState}`;
+            
+            if (mode === 'single') {
+                const read = tapes[0][headPositions[0]] || blankSymbol;
+                logMsg += ` [${read}]`;
+                
+                while (tapes[0].length <= headPositions[0]) tapes[0].push(blankSymbol);
+                tapes[0][headPositions[0]] = transition.write;
+                
+                if (transition.move === 'L') headPositions[0] = Math.max(0, headPositions[0] - 1);
+                else if (transition.move === 'R') headPositions[0]++;
+                
+                logMsg += ` → ${transition.to} [${transition.write},${transition.move}]`;
+            } else {
+                for (let i = 0; i < tapeCount; i++) {
+                    while (tapes[i].length <= headPositions[i]) tapes[i].push(blankSymbol);
+                    tapes[i][headPositions[i]] = transition.writes[i];
+                    
+                    if (transition.moves[i] === 'L') headPositions[i] = Math.max(0, headPositions[i] - 1);
+                    else if (transition.moves[i] === 'R') headPositions[i]++;
+                }
+                logMsg += ` → ${transition.to}`;
+            }
+            
+            currentState = transition.to;
+            stepCount++;
+            
+            log(logMsg, 'text-gray-300');
+            document.getElementById('stepCounter').textContent = `Steps: ${stepCount}`;
+            
+            for (let i = 0; i < tapeCount; i++) {
+                const input = document.getElementById(`tapeInput${i}`);
+                if (input) input.value = tapes[i].join('');
+            }
+            
+            renderTapes();
+            renderDiagram();
+            
+            if (states[currentState]?.type === 'accept') {
+                pauseMachine();
+                updateStatus('✅ ACCEPTED', 'bg-green-600 text-white');
+                log(`✅ ACCEPTED in state ${currentState}`, 'text-green-400');
+                return false;
+            }
+            if (states[currentState]?.type === 'reject') {
+                pauseMachine();
+                updateStatus('❌ REJECTED', 'bg-red-600 text-white');
+                log(`❌ REJECTED in state ${currentState}`, 'text-red-400');
+                return false;
+            }
+            
+            return true;
+        }
+
+        function stepMachine() {
+            if (stepCount === 0) resetMachine();
+            
+            const transition = findTransition();
+            if (!transition) {
+                pauseMachine();
+                updateStatus('⛔ HALTED', 'bg-yellow-600 text-white');
+                log(`⛔ No transition for state ${currentState}`, 'text-yellow-400');
+                return false;
+            }
+            
+            return applyTransition(transition);
+        }
+
+        function runMachine() {
+            if (stepCount === 0) resetMachine();
+            
+            isRunning = true;
+            document.getElementById('runBtn').classList.add('hidden');
+            document.getElementById('pauseBtn').classList.remove('hidden');
+            document.getElementById('tapeVisualization').classList.add('running');
+            updateStatus('🔄 Running...', 'bg-blue-600 text-white');
+            
+            const speed = parseInt(document.getElementById('speedSlider').value);
+            runInterval = setInterval(() => {
+                if (!stepMachine()) pauseMachine();
+            }, speed);
+        }
+
+        function pauseMachine() {
+            isRunning = false;
+            if (runInterval) {
+                clearInterval(runInterval);
+                runInterval = null;
+            }
+            document.getElementById('runBtn').classList.remove('hidden');
+            document.getElementById('pauseBtn').classList.add('hidden');
+            document.getElementById('tapeVisualization').classList.remove('running');
+        }
+
+        function updateStatus(text, classes) {
+            const status = document.getElementById('statusText');
+            status.textContent = text;
+            status.className = `text-sm font-semibold px-4 py-1 rounded-full ${classes}`;
+        }
+
+        function log(message, colorClass = 'text-gray-300') {
+            const logDiv = document.getElementById('executionLog');
+            const p = document.createElement('p');
+            p.className = colorClass;
+            const time = new Date().toLocaleTimeString('en-US', { hour12: false });
+            p.textContent = `[${time}] ${message}`;
+            logDiv.appendChild(p);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('executionLog').innerHTML = '<p class="text-gray-500">Log cleared</p>';
+        }
+
+        // ============ IMPORT/EXPORT ============
+        function exportMachine() {
+            const data = {
+                mode, tapeCount, blankSymbol, states, transitions,
+                tapes: tapes.map(t => t.join(''))
+            };
+            const json = JSON.stringify(data, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'turing-machine.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            log('📤 Machine exported', 'text-green-400');
+        }
+
+        function importMachine(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    mode = data.mode || 'single';
+                    tapeCount = data.tapeCount || 1;
+                    blankSymbol = data.blankSymbol || '_';
+                    states = data.states || {};
+                    transitions = data.transitions || [];
+                    
+                    document.getElementById('blankSymbol').value = blankSymbol;
+                    document.getElementById('tapeCount').value = tapeCount;
+                    
+                    setMode(mode);
+                    
+                    if (data.tapes) {
+                        data.tapes.forEach((t, i) => {
+                            const input = document.getElementById(`tapeInput${i}`);
+                            if (input) input.value = t;
+                        });
+                    }
+                    
+                    resetMachine();
+                    renderDiagram();
+                    updateTransitionsList();
+                    updateStateCount();
+                    log('📥 Machine imported', 'text-green-400');
+                } catch (err) {
+                    alert('Invalid file format');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // ============ EXAMPLES ============
+        function loadExample(name) {
+            pauseMachine();
+            states = {};
+            transitions = [];
+            
+            const svg = document.getElementById('stateDiagram');
+            const rect = svg.getBoundingClientRect();
+            const cx = rect.width / 2;
+            const cy = rect.height / 2;
+            
+            switch(name) {
+                case 'binary':
+                    mode = 'single';
+                    tapeCount = 1;
+                    states = {
+                        'scan': { x: cx - 120, y: cy, type: 'initial' },
+                        'add': { x: cx + 40, y: cy, type: 'normal' },
+                        'done': { x: cx + 180, y: cy, type: 'accept' }
+                    };
+                    transitions = [
+                        { from: 'scan', to: 'scan', read: '0', write: '0', move: 'R' },
+                        { from: 'scan', to: 'scan', read: '1', write: '1', move: 'R' },
+                        { from: 'scan', to: 'add', read: '_', write: '_', move: 'L' },
+                        { from: 'add', to: 'done', read: '0', write: '1', move: 'S' },
+                        { from: 'add', to: 'add', read: '1', write: '0', move: 'L' },
+                        { from: 'add', to: 'done', read: '_', write: '1', move: 'S' }
+                    ];
+                    tapes = [['1', '0', '1', '1']];
+                    break;
+                    
+                case 'palindrome':
+                    mode = 'single';
+                    tapeCount = 1;
+                    states = {
+                        'start': { x: 80, y: cy, type: 'initial' },
+                        'findA': { x: 180, y: cy - 70, type: 'normal' },
+                        'findB': { x: 180, y: cy + 70, type: 'normal' },
+                        'checkA': { x: 320, y: cy - 70, type: 'normal' },
+                        'checkB': { x: 320, y: cy + 70, type: 'normal' },
+                        'back': { x: 250, y: cy, type: 'normal' },
+                        'accept': { x: 420, y: cy - 40, type: 'accept' },
+                        'reject': { x: 420, y: cy + 40, type: 'reject' }
+                    };
+                    transitions = [
+                        { from: 'start', to: 'findA', read: 'a', write: '_', move: 'R' },
+                        { from: 'start', to: 'findB', read: 'b', write: '_', move: 'R' },
+                        { from: 'start', to: 'accept', read: '_', write: '_', move: 'S' },
+                        { from: 'findA', to: 'findA', read: 'a', write: 'a', move: 'R' },
+                        { from: 'findA', to: 'findA', read: 'b', write: 'b', move: 'R' },
+                        { from: 'findA', to: 'checkA', read: '_', write: '_', move: 'L' },
+                        { from: 'checkA', to: 'back', read: 'a', write: '_', move: 'L' },
+                        { from: 'checkA', to: 'reject', read: 'b', write: 'b', move: 'S' },
+                        { from: 'checkA', to: 'accept', read: '_', write: '_', move: 'S' },
+                        { from: 'findB', to: 'findB', read: 'a', write: 'a', move: 'R' },
+                        { from: 'findB', to: 'findB', read: 'b', write: 'b', move: 'R' },
+                        { from: 'findB', to: 'checkB', read: '_', write: '_', move: 'L' },
+                        { from: 'checkB', to: 'back', read: 'b', write: '_', move: 'L' },
+                        { from: 'checkB', to: 'reject', read: 'a', write: 'a', move: 'S' },
+                        { from: 'checkB', to: 'accept', read: '_', write: '_', move: 'S' },
+                        { from: 'back', to: 'back', read: 'a', write: 'a', move: 'L' },
+                        { from: 'back', to: 'back', read: 'b', write: 'b', move: 'L' },
+                        { from: 'back', to: 'start', read: '_', write: '_', move: 'R' }
+                    ];
+                    tapes = [['a', 'b', 'b', 'a']];
+                    break;
+                    
+                case 'copier':
+                    mode = 'multi';
+                    tapeCount = 2;
+                    document.getElementById('tapeCount').value = 2;
+                    states = {
+                        'copy': { x: cx - 80, y: cy, type: 'initial' },
+                        'done': { x: cx + 100, y: cy, type: 'accept' }
+                    };
+                    transitions = [
+                        { from: 'copy', to: 'copy', reads: ['a', '_'], writes: ['a', 'a'], moves: ['R', 'R'] },
+                        { from: 'copy', to: 'copy', reads: ['b', '_'], writes: ['b', 'b'], moves: ['R', 'R'] },
+                        { from: 'copy', to: 'done', reads: ['_', '_'], writes: ['_', '_'], moves: ['S', 'S'] }
+                    ];
+                    tapes = [['a', 'b', 'a', 'b'], ['_']];
+                    break;
+                    
+                case 'unary':
+                    mode = 'single';
+                    tapeCount = 1;
+                    states = {
+                        'right': { x: 80, y: cy, type: 'initial' },
+                        'add': { x: 220, y: cy, type: 'normal' },
+                        'back': { x: 360, y: cy - 60, type: 'normal' },
+                        'done': { x: 360, y: cy + 60, type: 'accept' }
+                    };
+                    transitions = [
+                        { from: 'right', to: 'right', read: '1', write: '1', move: 'R' },
+                        { from: 'right', to: 'add', read: '+', write: '1', move: 'R' },
+                        { from: 'add', to: 'add', read: '1', write: '1', move: 'R' },
+                        { from: 'add', to: 'back', read: '_', write: '_', move: 'L' },
+                        { from: 'back', to: 'back', read: '1', write: '1', move: 'L' },
+                        { from: 'back', to: 'done', read: '_', write: '_', move: 'R' }
+                    ];
+                    tapes = [['1', '1', '1', '+', '1', '1']];
+                    break;
+            }
+            
+            setMode(mode);
+            currentState = Object.keys(states).find(s => states[s].type === 'initial');
+            stepCount = 0;
+            headPositions = Array(tapeCount).fill(0);
+            
+            updateTapeInputs();
+            for (let i = 0; i < tapeCount; i++) {
+                const input = document.getElementById(`tapeInput${i}`);
+                if (input && tapes[i]) input.value = tapes[i].join('');
+            }
+            
+            resetZoom();
+            renderDiagram();
+            renderTapes();
+            updateTransitionsList();
+            updateStateCount();
+            updateStatus('⏳ Ready', 'bg-gray-700 text-gray-300');
+            log(`📦 Loaded example: ${name}`, 'text-green-400');
+        }
+    </script>
+</body>
+</html>
